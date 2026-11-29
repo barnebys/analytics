@@ -4,8 +4,8 @@ import test from 'node:test';
 
 import micro from 'micro';
 
-import { createAdventHandler } from '../api/advent.js';
-import { signAdventBody, toAdventRow } from '../lib/advent.js';
+import { createAdventHandler, createTestEventsHandler } from '../api/advent.js';
+import { signAdventBody, signTestEventsRequest, toAdventRow, verifyTestEventsRequest } from '../lib/advent.js';
 
 const SECRET = 'test-secret';
 const base = { year: 2026, market: 'es_ES', currentDay: 2, source: 'newsletter' };
@@ -80,4 +80,38 @@ test('answers 502 when BigQuery refuses the row', async (t) => {
   t.after(close);
   const res = await post(JSON.stringify({ ...base, event: 'page_view' }));
   assert.equal(res.status, 502);
+});
+
+test('test events keep their simulated date and go to the test table', async (t) => {
+  const inserted = [];
+  const { post, close } = await serve(async (rows, timestamp, options) => inserted.push({ rows, options }));
+  t.after(close);
+  assert.equal(toAdventRow({ ...base, event: 'page_view', debugDate: '2026-12-05' }).row.debug_date, undefined);
+  const res = await post(JSON.stringify({ ...base, event: 'page_view', test: true, debugDate: '2026-12-05' }));
+  assert.equal(res.status, 204);
+  assert.deepEqual(inserted[0].options, { test: true });
+  assert.equal(inserted[0].rows[0].debug_date, '2026-12-05');
+  await post(JSON.stringify({ ...base, event: 'page_view' }));
+  assert.deepEqual(inserted[1].options, { test: false });
+});
+
+test('reading the test table needs a fresh signature', async (t) => {
+  const now = Date.now();
+  const seconds = Math.floor(now / 1000);
+  assert.ok(verifyTestEventsRequest(SECRET, String(seconds), signTestEventsRequest(SECRET, seconds), now));
+  assert.ok(!verifyTestEventsRequest(SECRET, String(seconds - 600), signTestEventsRequest(SECRET, seconds - 600), now));
+  assert.ok(!verifyTestEventsRequest('other', String(seconds), signTestEventsRequest(SECRET, seconds), now));
+
+  const limits = [];
+  const server = micro(createTestEventsHandler({ read: async (limit) => (limits.push(limit), [{ event: 'page_view' }]), secret: SECRET }));
+  server.listen(0);
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/r/advent/test-events`;
+  const signed = { 'x-ba-timestamp': String(seconds), 'x-ba-signature': signTestEventsRequest(SECRET, seconds) };
+  assert.equal((await fetch(url)).status, 401);
+  const res = await fetch(`${url}?limit=5000`, { headers: signed });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { data: [{ event: 'page_view' }] });
+  assert.deepEqual(limits, [200]);
 });
