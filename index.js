@@ -5,7 +5,7 @@ import fetchHandler from './api/reference/fetch';
 import collectHandler from './api/collect';
 import webhookHandler from './api/webhook';
 import trackHandler from './api/track';
-import adventHandler from './api/advent';
+import adventHandler, { testEventsHandler } from './api/advent';
 import { biteJS, robots, favicon } from './api/static'
 import healthHandler from './api/test/healthCheck'
 
@@ -21,6 +21,7 @@ export default router(
   get('/r/fetch', fetchHandler),
   post('/w/collect', webhookHandler),
   post('/r/advent', adventHandler),
+  get('/r/advent/test-events', testEventsHandler),
   get('/*', trackHandler)
 );
 
