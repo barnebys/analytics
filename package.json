@@ -9,7 +9,8 @@
     "build:js": "browserify -p tinyify -t babelify src/*.js > public/bite.v1.js",
     "precommit": "pretty-quick --staged",
     "preview:feature": "./scripts/build-deploy-staging.sh",
-    "setup:db": "node -r dotenv/config scripts/setup-mongodb-indexes.js"
+    "setup:db": "node -r dotenv/config scripts/setup-mongodb-indexes.js",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@babel/core": "^7.7.7",
